@@ -3,13 +3,13 @@ import TelegramBot from 'node-telegram-bot-api';
 import puppeteer from 'puppeteer';
 
 const API_PR = 'https://api.pr.social/api/v1';
-const API_TOKEN_PR = 'prsa_7154fcc16923a19f2c92f1b85ae26261f77ddec11943cc64';           // Ganti token PR.SOCIAL-mu
-const SERVICE_ID = 2;                                   // Ganti ID layanan sesuai dari /services (misal follow Instagram)
+const API_TOKEN_PR = 'prsa_7154fcc16923a19f2c92f1b85ae26261f77ddec11943cc64';        // Ganti token PR.SOCIAL mu
+const SERVICE_ID = 1;                                // Ganti sesuai layanan yang kamu gunakan
 const PLATFORM = 'instagram';
-const INSTAGRAM_ACCOUNTS = ['obito33465'];               // Username Instagram yang kamu hubungkan
+const INSTAGRAM_ACCOUNTS = ['obito33465'];            // Username IG yang terhubung
 
-const TELEGRAM_TOKEN = '9162279592:AAEcVJgTzIc5Uzh9S7rB3RXB5ZRuyLEiaCU';      // Ganti token bot Telegram kamu
-const TELEGRAM_USERNAME = 'farmdollar18';    // Username Telegram pemilik bot
+const TELEGRAM_TOKEN = '9162279592:AAEcVJgTzIc5Uzh9S7rB3RXB5ZRuyLEiaCU';   // Ganti token bot Telegram mu
+const TELEGRAM_USERNAME = 'farmdollar18'; // Username Telegram untuk info bot
 
 let isRunning = false;
 let jobInterval = null;
@@ -66,15 +66,17 @@ async function igLogin() {
     ],
   });
   page = await browser.newPage();
-  // Set user-agent realistis
+
   await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36');
   await page.setViewport({ width: 1280, height: 800 });
-  await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'networkidle2' });
 
+  await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'networkidle2' });
   await page.waitForSelector('input[name="username"]', { timeout: 60000 });
-  await page.type('input[name="username"]', 'obito33465', { delay: 100 });       // Ganti username IG kamu
-  await page.type('input[name="password"]', 'pipi9090', { delay: 100 }); // Ganti password IG kamu
-  await page.click('button[type="enter"]');
+  
+  await page.type('input[name="username"]', INSTAGRAM_ACCOUNTS[0], { delay: 100 });  // username IG
+  await page.type('input[name="password"]', 'pipi9090', { delay: 100 }); // password IG asli
+  
+  await page.click('button[type="Enter"]');
   await page.waitForNavigation({ waitUntil: 'networkidle2' });
   console.log("Logged into Instagram");
 }
@@ -95,50 +97,96 @@ async function followUser(username) {
       console.log(`Followed ${username}`);
       return true;
     } else {
-      console.log(`Sudah follow atau tombol Follow tidak ditemukan pada ${username}`);
+      console.log(`Already following / button not found for ${username}`);
       return false;
     }
-  } catch (error) {
-    console.log(`Gagal follow ${username}:`, error.message);
+  } catch (err) {
+    console.log(`Error follow ${username}:`, err.message);
+    return false;
+  }
+}
+
+async function likePost(postUrl) {
+  try {
+    await page.goto(postUrl, { waitUntil: 'networkidle2' });
+    await page.waitForTimeout(2000);
+
+    const alreadyLiked = await page.$('svg[aria-label="Unlike"]');
+    if(alreadyLiked){
+      console.log('Postingan sudah di-like sebelumnya');
+      return false;
+    }
+
+    const likeButton = await page.$('svg[aria-label="Like"]');
+    if(likeButton) {
+      await likeButton.evaluate(el => el.closest('button').click());
+      await page.waitForTimeout(3000);
+      console.log('Berhasil like postingan:', postUrl);
+      return true;
+    } else {
+      console.log('Button Like tidak ditemukan pada:', postUrl);
+      return false;
+    }
+  } catch(err){
+    console.log('Gagal like postingan:', postUrl, err.message);
     return false;
   }
 }
 
 async function processOrder(order) {
-  const username = parseUsername(order.url);
-  if (!username) {
-    console.log('URL tidak valid:', order.url);
+  const url = order.url;
+  if(!url){
+    console.log('Order tanpa URL:', order);
     return false;
   }
-  return await followUser(username);
+  
+  if(url.includes('/p/')){
+    // Tugas post like verifikasi pertama
+    return await likePost(url);
+  }
+  
+  if(url.includes('instagram.com/')){
+    // Tugas follow akun
+    const username = parseUsername(url);
+    if(!username){
+      console.log('URL profil tidak valid:', url);
+      return false;
+    }
+    return await followUser(username);
+  }
+
+  console.log('Tugas tidak dikenali:', order);
+  return false;
 }
 
 async function jobLoop(chatId) {
-  if (!isRunning) return;
-
+  if(!isRunning) return;
+  
   const orders = await getOrders();
-  if (orders.error) {
+  
+  if(orders.error){
     const retry = orders.retry_after || 60;
-    await bot.sendMessage(chatId, `Error or no orders: ${orders.error}, retry in ${retry}s`);
-    await new Promise(r => setTimeout(r, retry * 1000));
+    console.log('Error atau no orders:', orders.error);
+    await bot.sendMessage(chatId, `Info: ${orders.error}, retry dalam ${retry} detik.`);
+    await new Promise(r => setTimeout(r, retry*1000));
     return;
   }
-
-  if (!orders.orders || orders.orders.length === 0) {
+  
+  if(!orders.orders || orders.orders.length === 0){
     await bot.sendMessage(chatId, 'Tidak ada pesanan saat ini, menunggu 60 detik...');
     await new Promise(r => setTimeout(r, 60000));
     return;
   }
-
+  
   let reports = [];
-  for (const order of orders.orders) {
+  for(const order of orders.orders){
     const success = await processOrder(order);
-    if (success) {
+    if(success){
       reports.push({ order_id: order.order_id, account: order.account });
     }
   }
-
-  if (reports.length > 0) {
+  
+  if(reports.length > 0){
     const reportRes = await reportOrders(reports);
     await bot.sendMessage(chatId, `Laporan: ${reportRes.settled || 0} dari ${reports.length} pesanan selesai.`);
   }
@@ -146,14 +194,14 @@ async function jobLoop(chatId) {
 
 bot.onText(/\/start/, async (msg) => {
   const chatId = msg.chat.id;
-  if (isRunning) {
+  if(isRunning){
     bot.sendMessage(chatId, 'Bot sudah berjalan.');
     return;
   }
   bot.sendMessage(chatId, 'Memulai bot PR.SOCIAL dengan automasi Instagram...');
   await igLogin();
   const linkRes = await linkAccounts();
-  if (linkRes.error) {
+  if(linkRes.error){
     bot.sendMessage(chatId, `Gagal connect akun: ${linkRes.error}`);
     return;
   }
@@ -165,7 +213,7 @@ bot.onText(/\/start/, async (msg) => {
 });
 
 bot.onText(/\/stop/, (msg) => {
-  if (!isRunning) {
+  if(!isRunning){
     bot.sendMessage(msg.chat.id, 'Bot belum berjalan.');
     return;
   }
@@ -175,7 +223,7 @@ bot.onText(/\/stop/, (msg) => {
 });
 
 process.on('SIGINT', async () => {
-  if (browser) {
+  if(browser){
     await browser.close();
   }
   process.exit();
