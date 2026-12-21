@@ -1,0 +1,19 @@
+{
+  "name": "pr-social-instagram-bot",
+  "version": "1.0.0",
+  "description": "Bot worker PR.SOCIAL dengan automasi Instagram menggunakan Puppeteer",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node bot.js"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "axios": "^1.4.0",
+    "node-telegram-bot-api": "^0.61.0",
+    "puppeteer": "^20.7.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
