@@ -1,6 +1,7 @@
 {
   "name": "pr-social-instagram-bot",
   "version": "1.0.0",
+  "type": "module",
   "description": "Bot worker PR.SOCIAL dengan automasi Instagram menggunakan Puppeteer",
   "main": "bot.js",
   "scripts": {
